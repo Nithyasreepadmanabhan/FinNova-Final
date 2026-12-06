@@ -29,6 +29,7 @@ export default function Profile() {
       if (form.password) payload.password = form.password
       const r = await api.put('/auth/profile', payload)
       updateUser(r.data.user)
+      setForm(f => ({ ...f, password: '', confirm: '' }))
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } catch (err) {

@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import db
 from models.models import Transaction
 from datetime import date, timedelta
+from calendar import monthrange
 
 transactions_bp = Blueprint("transactions", __name__)
 
@@ -15,7 +16,7 @@ def next_run(recurrence_type: str, from_date: date) -> date:
         month = from_date.month + 1
         year = from_date.year + (month - 1) // 12
         month = (month - 1) % 12 + 1
-        day = min(from_date.day, [31,28,31,30,31,30,31,31,30,31,30,31][month-1])
+        day = min(from_date.day, monthrange(year, month)[1])
         return date(year, month, day)
     return None
 
@@ -93,13 +94,18 @@ def update_transaction(txn_id):
     user_id = get_jwt_identity()
     txn = Transaction.query.filter_by(id=txn_id, user_id=user_id).first_or_404()
     data = request.get_json()
+    previous_schedule = (txn.is_recurring, txn.recurrence_type, txn.date)
 
     for field in ("type", "amount", "category", "description", "notes", "payment_method", "qr_data", "is_recurring", "recurrence_type"):
         if field in data:
             setattr(txn, field, data[field])
     if "date" in data:
         txn.date = date.fromisoformat(data["date"])
-    if txn.is_recurring and txn.recurrence_type:
+    if "recurrence_end_date" in data:
+        txn.recurrence_end_date = date.fromisoformat(data["recurrence_end_date"]) if data["recurrence_end_date"] else None
+    if not txn.is_recurring or not txn.recurrence_type:
+        txn.next_run_date = None
+    elif previous_schedule != (txn.is_recurring, txn.recurrence_type, txn.date) or txn.next_run_date is None:
         txn.next_run_date = next_run(txn.recurrence_type, txn.date)
 
     db.session.commit()

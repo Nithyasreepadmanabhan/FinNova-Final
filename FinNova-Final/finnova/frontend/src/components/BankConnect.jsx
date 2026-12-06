@@ -61,8 +61,8 @@ export default function BankConnect({ onSynced, onClose }) {
               <Building2 size={15} className="text-white" />
             </div>
             <div>
-              <p className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>Bank Connectivity</p>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Connect & auto-import transactions</p>
+              <p className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>Demo Bank Import</p>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Import sample transactions</p>
             </div>
           </div>
           <button onClick={onClose} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10" style={{ color: 'var(--text-secondary)' }}>
@@ -97,7 +97,7 @@ export default function BankConnect({ onSynced, onClose }) {
                 style={{ background: 'rgba(16,185,129,.07)', border: '1px solid rgba(16,185,129,.15)' }}>
                 <CheckCircle size={14} className="text-emerald-400 flex-shrink-0 mt-0.5" />
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Bank-grade 256-bit encryption. Read-only access. Your credentials are never stored.
+                  This demo uses sample accounts and transactions.
                 </p>
               </div>
             </div>
@@ -119,12 +119,12 @@ export default function BankConnect({ onSynced, onClose }) {
                   Connecting to {selectedBank?.name}
                 </p>
                 <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  Establishing secure connection…
+                  Loading sample accounts…
                 </p>
               </div>
               {/* Animated steps */}
               <div className="w-full space-y-2">
-                {['Initiating secure handshake', 'Verifying bank credentials', 'Fetching account list'].map((step, i) => (
+                {['Loading demo bank', 'Preparing sample balances', 'Fetching sample accounts'].map((step, i) => (
                   <div key={i} className="flex items-center gap-2.5 text-xs" style={{ color: 'var(--text-secondary)', animationDelay: `${i * 400}ms` }}>
                     <div className="w-4 h-4 rounded-full border border-purple-500 flex items-center justify-center flex-shrink-0">
                       <div className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />

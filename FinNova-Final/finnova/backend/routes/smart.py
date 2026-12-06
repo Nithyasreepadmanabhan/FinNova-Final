@@ -1,8 +1,10 @@
 import re
+from math import isfinite
+from sqlalchemy import select
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import db
-from models.models import Transaction, Notification
+from models.models import Transaction, Notification, User
 from datetime import date
 
 smart_bp = Blueprint("smart", __name__)
@@ -31,9 +33,8 @@ CATEGORY_MAP = {
                       "fixed deposit","ppf","nps","zerodha","groww","kuvera"],
 }
 
-AMOUNT_RE    = re.compile(r"(?:rs\.?|inr|₹)?\s*(\d+(?:\.\d{1,2})?)", re.I)
+AMOUNT_RE    = re.compile(r"(?<![\w,.])(?:rs\.?|inr|₹)?\s*(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)(?![\d,.])", re.I)
 TYPE_INCOME  = ["received","got","earned","income","salary","credited","added","paid me","deposited"]
-TYPE_EXPENSE = ["spent","paid","bought","purchased","spend","expense","used","deducted","debited"]
 PAYMENT_KEYS = {
     "gpay":        "upi", "phonepe":   "upi", "paytm":    "upi",
     "upi":         "upi", "card":      "card","credit":   "card",
@@ -55,7 +56,9 @@ def parse_voice(text: str) -> dict:
 
     # Amount
     amounts = AMOUNT_RE.findall(text_l)
-    amount  = float(amounts[0]) if amounts else 0.0
+    amount  = float(amounts[0].replace(",", "")) if amounts else 0.0
+    if not isfinite(amount) or amount > 9_999_999_999.99:
+        amount = 0.0
 
     # Type
     txn_type = "expense"
@@ -66,7 +69,7 @@ def parse_voice(text: str) -> dict:
     category = auto_categorise(text_l)
 
     # Clean description
-    desc = re.sub(r"(?:rs\.?|inr|₹)?\s*\d+(?:\.\d{1,2})?", "", text, flags=re.I)
+    desc = AMOUNT_RE.sub(" ", text)
     desc = re.sub(r"\b(?:spent|paid|bought|received|got|earned|on|for|at|to|from|via|with|using)\b", "", desc, flags=re.I)
     desc = re.sub(r"\s+", " ", desc).strip(".•, ")
 
@@ -198,7 +201,6 @@ def voice_save():
         description    = parsed["description"],
         payment_method = parsed["payment_method"],
         date           = date.today(),
-        source         = "voice",
     )
     db.session.add(txn)
     db.session.commit()
@@ -215,9 +217,15 @@ def qr_parse():
         return jsonify(error="'raw' is required"), 400
 
     parsed = parse_qr(raw)
+    try:
+        amount = float(parsed["amount"])
+    except ValueError:
+        amount = 0
+    if not isfinite(amount) or not 0 < amount <= 9_999_999_999.99:
+        amount = 0
     txn_prefill = {
         "type":           "expense",
-        "amount":         float(parsed["amount"]) if parsed["amount"] else 0,
+        "amount":         amount,
         "category":       auto_categorise(f"{parsed.get('note','')} {parsed.get('payee','')}"),
         "description":    parsed.get("payee") or parsed.get("note") or raw[:60],
         "payment_method": "upi" if parsed["is_upi"] else "cash",
@@ -278,6 +286,13 @@ def bank_sync():
     user_id = get_jwt_identity()
     d       = request.get_json() or {}
     account_id = d.get("account_id", "")
+    if not any(account["id"] == account_id for accounts in MOCK_ACCOUNTS.values() for account in accounts):
+        return jsonify(error="Demo bank account not found"), 404
+
+    # Serialize imports for this user so overlapping requests cannot import duplicates.
+    user = db.session.execute(select(User.id).where(User.id == user_id).with_for_update()).scalar_one_or_none()
+    if user is None:
+        return jsonify(error="User not found"), 404
 
     imported = []
     skipped  = 0
@@ -305,12 +320,9 @@ def bank_sync():
             description    = t["desc"],
             payment_method = "net_banking",
             date           = date.fromisoformat(t["date"]),
-            source         = "bank_sync",
         )
         db.session.add(txn)
         imported.append(txn)
-
-    db.session.commit()
 
     # Notify user
     if imported:
@@ -321,7 +333,7 @@ def bank_sync():
             message = f"Imported {len(imported)} transactions. {skipped} duplicates skipped.",
         )
         db.session.add(notif)
-        db.session.commit()
+    db.session.commit()
 
     return jsonify(
         imported = len(imported),

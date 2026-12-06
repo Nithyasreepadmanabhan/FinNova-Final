@@ -33,15 +33,21 @@ function parseQRData(raw) {
 
 export default function QRScanner({ onDetected, onClose }) {
   const scannerRef = useRef(null)
+  const scanId = useRef(0)
+  const stopping = useRef(Promise.resolve())
   const [status, setStatus]   = useState('init')
   const [parsed, setParsed]   = useState(null)
   const [errMsg, setErrMsg]   = useState('')
 
   const stopScanner = useCallback(() => {
-    if (scannerRef.current) {
-      scannerRef.current.stop().catch(() => {})
-      scannerRef.current = null
-    }
+    scanId.current += 1
+    const scan = scannerRef.current
+    scannerRef.current = null
+    if (!scan) return
+    stopping.current = scan.starting.catch(() => {}).then(async () => {
+      if (scan.scanner.isScanning) await scan.scanner.stop()
+      scan.scanner.clear()
+    }).catch(() => {})
   }, [])
 
   const onSuccess = useCallback((raw) => {
@@ -53,25 +59,34 @@ export default function QRScanner({ onDetected, onClose }) {
   }, [stopScanner])
 
   const startScanner = useCallback(async () => {
+    const id = ++scanId.current
     setStatus('scanning')
     setErrMsg('')
     setParsed(null)
     try {
+      await stopping.current
       const { Html5Qrcode } = await import('html5-qrcode')
-      scannerRef.current = new Html5Qrcode('fn-qr-reader', { verbose: false })
-      await scannerRef.current.start(
+      if (id !== scanId.current) return
+      const scanner = new Html5Qrcode('fn-qr-reader', { verbose: false })
+      const starting = scanner.start(
         { facingMode: 'environment' },
         { fps: 15, qrbox: { width: 220, height: 220 } },
-        (text) => onSuccess(text),
+        text => {
+          if (id === scanId.current) onSuccess(text)
+        },
         () => {}
       )
+      scannerRef.current = { scanner, starting }
+      await starting
     } catch (err) {
+      if (id !== scanId.current) return
+      stopScanner()
       setStatus('error')
       setErrMsg(err.toString().includes('ermission')
         ? 'Camera permission denied. Allow camera access and retry.'
         : `Camera error: ${err.message || err}`)
     }
-  }, [onSuccess])
+  }, [onSuccess, stopScanner])
 
   useEffect(() => { startScanner(); return () => stopScanner() }, [startScanner, stopScanner])
 

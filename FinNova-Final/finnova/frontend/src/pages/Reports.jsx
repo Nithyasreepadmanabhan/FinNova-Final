@@ -15,12 +15,22 @@ export default function Reports() {
   const [year, setYear] = useState(today.getFullYear())
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
+    let active = true
+    setError('')
     setLoading(true)
     api.get(`/reports/summary?month=${month}&year=${year}`)
-      .then(r => setData(r.data))
-      .finally(() => setLoading(false))
+      .then(r => { if (active) setData(r.data) })
+      .catch(() => {
+        if (active) {
+          setData(null)
+          setError('Could not load the report for this month.')
+        }
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [month, year])
 
   const pieData = data ? Object.entries(data.by_category)
@@ -30,27 +40,19 @@ export default function Reports() {
   const barData = data ? Object.entries(data.by_category)
     .map(([cat, vals]) => ({ name: cat, Income: vals.income || 0, Expense: vals.expense || 0 })) : []
 
-  const downloadCSV = async () => {
-    const url = `/api/reports/export/csv?month=${month}&year=${year}`
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `finnova_${month}_${year}.csv`
-    const token = localStorage.getItem('fn_token')
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-    const blob = await res.blob()
-    a.href = URL.createObjectURL(blob)
-    a.click()
-  }
-
-  const downloadPDF = async () => {
-    const url = `/api/reports/export/pdf?month=${month}&year=${year}`
-    const token = localStorage.getItem('fn_token')
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-    const blob = await res.blob()
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = 'finnova_report.pdf'
-    a.click()
+  const downloadReport = async extension => {
+    setError('')
+    try {
+      const response = await api.get(`/reports/export/${extension}`, { params: { month, year }, responseType: 'blob' })
+      const url = URL.createObjectURL(response.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `finnova_${month}_${year}.${extension}`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setError(`Could not download the ${extension.toUpperCase()} report.`)
+    }
   }
 
   const CustomTooltip = ({ active, payload }) => {
@@ -72,14 +74,16 @@ export default function Reports() {
         </div>
 
         <div className="flex gap-3">
-          <button className="btn-ghost text-sm" onClick={downloadCSV}>
+          <button className="btn-ghost text-sm" onClick={() => downloadReport('csv')}>
             <FileSpreadsheet size={15} /> Export CSV
           </button>
-          <button className="btn-primary text-sm" onClick={downloadPDF}>
+          <button className="btn-primary text-sm" onClick={() => downloadReport('pdf')}>
             <Download size={15} /> Export PDF
           </button>
         </div>
       </div>
+
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
       {/* Month picker */}
       <div className="glass p-4 flex items-center gap-4">
@@ -89,7 +93,7 @@ export default function Reports() {
           ))}
         </select>
         <select className="input-field w-28 text-sm" value={year} onChange={e => setYear(Number(e.target.value))}>
-          {[2023, 2024, 2025, 2026].map(y => <option key={y}>{y}</option>)}
+          {Array.from({ length: today.getFullYear() - 2022 }, (_, i) => 2023 + i).map(y => <option key={y}>{y}</option>)}
         </select>
       </div>
 
@@ -97,7 +101,7 @@ export default function Reports() {
         <div className="flex items-center justify-center h-48">
           <div className="w-7 h-7 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : pieData.length === 0 ? (
+      ) : barData.length === 0 ? (
         <div className="glass text-center py-16" style={{ color: 'var(--text-secondary)' }}>
           <FileText size={40} className="mx-auto mb-3 opacity-30" />
           <p>No data for this period</p>

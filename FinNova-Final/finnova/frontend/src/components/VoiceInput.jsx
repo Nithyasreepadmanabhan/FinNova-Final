@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Mic, MicOff, X, CheckCircle, AlertCircle, Loader2, RefreshCw, Zap } from 'lucide-react'
 import api from '../services/api'
 
@@ -20,14 +20,15 @@ export default function VoiceInput({ onParsed, onClose }) {
   const [result, setResult]       = useState(null)
   const [errMsg, setErrMsg]       = useState('')
 
-  const stopListening = useCallback(() => {
-    if (recogRef.current) {
-      recogRef.current.stop()
-      recogRef.current = null
-    }
+  const stopListening = () => recogRef.current?.stop()
+
+  useEffect(() => () => {
+    const recognition = recogRef.current
+    recogRef.current = null
+    recognition?.abort()
   }, [])
 
-  const startListening = useCallback(() => {
+  const startListening = () => {
     if (!SUPPORT) { setPhase('nosupport'); return }
     setPhase('listening')
     setTranscript('')
@@ -42,19 +43,25 @@ export default function VoiceInput({ onParsed, onClose }) {
     recog.interimResults = true
     recog.maxAlternatives = 1
     recogRef.current     = recog
+    let finalText = ''
+    let interimText = ''
+    let failed = false
 
     recog.onresult = e => {
-      let finalText = ''
-      let interimText = ''
+      if (recogRef.current !== recog) return
+      finalText = ''
+      interimText = ''
       for (const res of e.results) {
         if (res.isFinal) finalText   += res[0].transcript
         else             interimText += res[0].transcript
       }
-      if (finalText)   setTranscript(finalText)
-      if (interimText) setInterim(interimText)
+      setTranscript(finalText)
+      setInterim(interimText)
     }
 
     recog.onerror = e => {
+      if (recogRef.current !== recog) return
+      failed = true
       setErrMsg(
         e.error === 'not-allowed' ? 'Microphone permission denied.' :
         e.error === 'no-speech'   ? 'No speech detected. Please try again.' :
@@ -64,18 +71,27 @@ export default function VoiceInput({ onParsed, onClose }) {
     }
 
     recog.onend = () => {
-      const finalText = transcript || interim
-      if (finalText && phase !== 'error') {
-        setTranscript(finalText)
-        setInterim('')
-        parseText(finalText)
-      } else if (!finalText) {
+      if (recogRef.current !== recog) return
+      recogRef.current = null
+      if (failed) return
+      const text = (finalText || interimText).trim()
+      setInterim('')
+      if (text) {
+        setTranscript(text)
+        parseText(text)
+      } else {
         setPhase('idle')
       }
     }
 
-    recog.start()
-  }, [transcript, interim, phase])
+    try {
+      recog.start()
+    } catch {
+      recogRef.current = null
+      setErrMsg('Could not start the microphone.')
+      setPhase('error')
+    }
+  }
 
   const parseText = async (text) => {
     setPhase('processing')
@@ -99,7 +115,9 @@ export default function VoiceInput({ onParsed, onClose }) {
   }
 
   const reset = () => {
-    stopListening()
+    const recognition = recogRef.current
+    recogRef.current = null
+    recognition?.abort()
     setPhase('idle')
     setTranscript('')
     setInterim('')
@@ -147,6 +165,7 @@ export default function VoiceInput({ onParsed, onClose }) {
             <div className="flex flex-col items-center gap-4 py-2">
               <button
                 onClick={phase === 'listening' ? stopListening : phase === 'idle' ? startListening : reset}
+                disabled={phase === 'processing'}
                 className="relative w-20 h-20 rounded-full flex items-center justify-center transition-all"
                 style={{
                   background: phase === 'listening'
@@ -241,7 +260,7 @@ export default function VoiceInput({ onParsed, onClose }) {
           )}
 
           {/* Manual text fallback + examples */}
-          {(phase === 'idle' || phase === 'error') && (
+          {(phase === 'idle' || phase === 'error' || phase === 'nosupport') && (
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>Or type it</p>
               <ManualInput onSubmit={handleManualText} />

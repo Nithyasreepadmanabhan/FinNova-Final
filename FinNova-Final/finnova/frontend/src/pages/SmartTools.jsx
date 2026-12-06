@@ -15,7 +15,7 @@ const FEATURES = [
     desc:  'Say "Spent 250 on lunch" — our NLP engine parses it into a ready transaction instantly.',
     gradient: 'linear-gradient(135deg,#7C3AED,#6D28D9)',
     glow:     'rgba(124,58,237,.25)',
-    tags: ['Natural language', 'Auto-categorise', 'Works offline'],
+    tags: ['Natural language', 'Auto-categorise'],
   },
   {
     id:    'qr',
@@ -31,11 +31,11 @@ const FEATURES = [
     id:    'bank',
     icon:  Building2,
     emoji: '🏦',
-    title: 'Bank Connectivity',
-    desc:  'Connect your bank account and auto-import transactions. Duplicates are detected and skipped.',
+    title: 'Demo Bank Import',
+    desc:  'Import transactions from sample bank accounts. Duplicate transactions are skipped.',
     gradient: 'linear-gradient(135deg,#10B981,#059669)',
     glow:     'rgba(16,185,129,.25)',
-    tags: ['6 banks supported', 'Duplicate guard', 'Auto-categorise'],
+    tags: ['6 sample banks', 'Duplicate detection'],
   },
 ]
 

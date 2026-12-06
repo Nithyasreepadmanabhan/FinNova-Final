@@ -12,13 +12,15 @@ api.interceptors.request.use(config => {
   return config
 })
 
-// Handle 401 globally
+// Preserve sign-in errors and clear only the session that sent an unauthorized request.
 api.interceptors.response.use(
   res => res,
   err => {
-    if (err.response?.status === 401) {
+    const token = localStorage.getItem('fn_token')
+    const credentialsRequest = ['/auth/login', '/auth/register'].includes(err.config?.url)
+    if (err.response?.status === 401 && !credentialsRequest && token && err.config?.headers?.Authorization === `Bearer ${token}`) {
       localStorage.removeItem('fn_token')
-      window.location.href = '/login'
+      window.location.replace('/login')
     }
     return Promise.reject(err)
   }

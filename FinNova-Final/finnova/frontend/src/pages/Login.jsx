@@ -57,7 +57,7 @@ export default function Login() {
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Email</label>
               <input type="email" className="input-field" placeholder="you@example.com"
-                value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required />
+                value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} autoComplete="email" required />
             </div>
 
             <div>
@@ -65,7 +65,7 @@ export default function Login() {
               <div className="relative">
                 <input type={showPass ? 'text' : 'password'} className="input-field pr-10"
                   placeholder="••••••••" value={form.password}
-                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))} required />
+                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))} autoComplete="current-password" required />
                 <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2"
                   style={{ color: 'var(--text-secondary)' }} onClick={() => setShowPass(v => !v)}>
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}

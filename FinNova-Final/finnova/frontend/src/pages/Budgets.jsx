@@ -75,12 +75,9 @@ export default function Budgets() {
     e.preventDefault()
     setSaving(true)
     try {
-      const r = await api.post('/budgets/', { ...form, month, year })
-      setBudgets(p => {
-        const existing = p.findIndex(b => b.id === r.data.budget.id)
-        if (existing >= 0) { const n = [...p]; n[existing] = r.data.budget; return n }
-        return [...p, r.data.budget]
-      })
+      await api.post('/budgets/', { ...form, month, year })
+      const r = await api.get('/budgets/', { params: { month, year } })
+      setBudgets(r.data.budgets)
       setShowModal(false)
     } catch (err) {
       alert(err.response?.data?.error || 'Error')

@@ -53,18 +53,18 @@ export default function Register() {
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Full Name</label>
               <input type="text" className="input-field" placeholder="Your name"
-                value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required />
+                value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} autoComplete="name" maxLength={100} required />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Email</label>
               <input type="email" className="input-field" placeholder="you@example.com"
-                value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required />
+                value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} autoComplete="email" maxLength={150} required />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Password</label>
               <div className="relative">
                 <input type={showPass ? 'text' : 'password'} className="input-field pr-10" placeholder="Min. 8 characters"
-                  value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} required minLength={6} />
+                  value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} autoComplete="new-password" required minLength={8} />
                 <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2"
                   style={{ color: 'var(--text-secondary)' }} onClick={() => setShowPass(v => !v)}>
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}

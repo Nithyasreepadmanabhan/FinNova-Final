@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { Plus, Search, Filter, Trash2, Edit2, QrCode, Mic, X, Loader2, RefreshCw } from 'lucide-react'
 import QRScanner  from '../components/QRScanner'
@@ -11,35 +11,31 @@ const PAYMENT_METHODS = ['cash', 'upi', 'card', 'net_banking', 'wallet', 'cheque
 
 const DEFAULT_FORM = {
   type: 'expense', amount: '', category: 'Food', description: '', notes: '',
-  payment_method: 'upi', date: format(new Date(), 'yyyy-MM-dd'),
+  payment_method: 'upi',
   is_recurring: false, recurrence_type: 'monthly', recurrence_end_date: '', qr_data: '',
 }
 
 function TransactionModal({ txn, onClose, onSaved }) {
-  const [form, setForm] = useState(txn ? { ...txn, date: txn.date } : DEFAULT_FORM)
+  const [form, setForm] = useState(() => ({
+    ...DEFAULT_FORM,
+    ...txn,
+    date: txn?.date || format(new Date(), 'yyyy-MM-dd'),
+    description: txn?.description || '',
+    notes: txn?.notes || '',
+    recurrence_type: txn?.recurrence_type || 'monthly',
+    recurrence_end_date: txn?.recurrence_end_date || '',
+  }))
   const [loading, setLoading] = useState(false)
   const [showQR, setShowQR] = useState(false)
-  const qrRef = useRef(null)
-  const scannerRef = useRef(null)
 
-  const startQR = async () => {
-    setShowQR(true)
-    setTimeout(async () => {
-      const { Html5Qrcode } = await import('html5-qrcode')
-      scannerRef.current = new Html5Qrcode('qr-reader')
-      scannerRef.current.start({ facingMode: 'environment' },
-        { fps: 10, qrbox: 250 },
-        (text) => {
-          stopQR()
-          setForm(f => ({ ...f, qr_data: text, description: `QR: ${text.substring(0, 40)}` }))
-        },
-        () => {}
-      ).catch(() => {})
-    }, 300)
-  }
-
-  const stopQR = () => {
-    scannerRef.current?.stop().catch(() => {})
+  const useQrDetails = parsed => {
+    setForm(current => ({
+      ...current,
+      qr_data: parsed.raw,
+      amount: parsed.amount || current.amount,
+      description: parsed.payee || parsed.note || current.description,
+      payment_method: parsed.isUPI ? 'upi' : current.payment_method,
+    }))
     setShowQR(false)
   }
 
@@ -49,10 +45,10 @@ function TransactionModal({ txn, onClose, onSaved }) {
     try {
       if (txn?.id) {
         const r = await api.put(`/transactions/${txn.id}`, form)
-        onSaved(r.data.transaction, 'update')
+        onSaved(r.data.transaction)
       } else {
         const r = await api.post('/transactions/', form)
-        onSaved(r.data.transaction, 'create')
+        onSaved(r.data.transaction)
       }
       onClose()
     } catch (err) {
@@ -70,19 +66,14 @@ function TransactionModal({ txn, onClose, onSaved }) {
             {txn?.id ? 'Edit' : 'Add'} Transaction
           </h2>
           <div className="flex gap-2">
-            <button onClick={startQR} className="btn-ghost text-xs flex items-center gap-1.5 py-1.5 px-3">
+            <button onClick={() => setShowQR(true)} className="btn-ghost text-xs flex items-center gap-1.5 py-1.5 px-3">
               <QrCode size={14} /> Scan QR
             </button>
             <button onClick={onClose} style={{ color: 'var(--text-secondary)' }}><X size={20} /></button>
           </div>
         </div>
 
-        {showQR && (
-          <div className="p-6 pb-0">
-            <div id="qr-reader" ref={qrRef} className="rounded-xl overflow-hidden" />
-            <button onClick={stopQR} className="btn-ghost w-full mt-3 text-sm justify-center py-2">Cancel Scan</button>
-          </div>
-        )}
+        {showQR && <QRScanner onDetected={useQrDetails} onClose={() => setShowQR(false)} />}
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {/* Type */}
@@ -100,7 +91,7 @@ function TransactionModal({ txn, onClose, onSaved }) {
           {/* Amount */}
           <div>
             <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Amount (₹)</label>
-            <input type="number" step="0.01" className="input-field text-xl font-mono" placeholder="0.00"
+            <input type="number" min="0.01" step="0.01" className="input-field text-xl font-mono" placeholder="0.00"
               value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} required />
           </div>
 
@@ -190,29 +181,34 @@ export default function Transactions() {
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [modal, setModal]         = useState(null)
+  const [modal, setModal]         = useState(undefined)
   const [showQR, setShowQR]         = useState(false)
   const [showVoice, setShowVoice]   = useState(false)
   const [filters, setFilters]       = useState({ search: '', type: '', category: '' })
   const location = useLocation()
+  const navigate = useNavigate()
 
   // Open modal pre-filled when navigated from SmartTools
   useEffect(() => {
     if (location.state?.openModal) {
       setModal(location.state.prefill || null)
-      window.history.replaceState({}, '') // clear state
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null })
     }
-  }, [location.state])
+  }, [location, navigate])
 
   const fetchData = async (p = 1) => {
     setLoading(true)
     try {
       const params = new URLSearchParams({ page: p, per_page: 15, ...filters })
       const r = await api.get(`/transactions/?${params}`)
+      const lastPage = Math.max(r.data.pages, 1)
+      if (p > lastPage) return await fetchData(lastPage)
       setTransactions(r.data.transactions)
       setTotal(r.data.total)
       setPages(r.data.pages)
       setPage(p)
+    } catch (err) {
+      alert(err.response?.data?.error || 'Could not load transactions')
     } finally {
       setLoading(false)
     }
@@ -220,15 +216,16 @@ export default function Transactions() {
 
   useEffect(() => { fetchData(1) }, [filters])
 
-  const handleSaved = (txn, action) => {
-    if (action === 'create') setTransactions(p => [txn, ...p])
-    else setTransactions(p => p.map(t => t.id === txn.id ? txn : t))
-  }
+  const handleSaved = () => fetchData(page)
 
   const handleDelete = async (id) => {
     if (!confirm('Delete this transaction?')) return
-    await api.delete(`/transactions/${id}`)
-    setTransactions(p => p.filter(t => t.id !== id))
+    try {
+      await api.delete(`/transactions/${id}`)
+      await fetchData(page)
+    } catch (err) {
+      alert(err.response?.data?.error || 'Could not delete the transaction')
+    }
   }
 
   return (
