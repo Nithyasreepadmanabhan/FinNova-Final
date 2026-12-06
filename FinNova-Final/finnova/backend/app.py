@@ -12,7 +12,8 @@ bcrypt = Bcrypt()
 def create_app(*, start_scheduler=True):
     app = Flask(__name__)
 
-    env = os.environ.get("FLASK_ENV", "development")
+    default_env = "production" if os.environ.get("VERCEL") == "1" else "development"
+    env = os.environ.get("FLASK_ENV", default_env)
     from config.settings import config, database_config
     app.config.from_object(config.get(env, config["default"]))
     app.config.update(database_config())
@@ -21,7 +22,8 @@ def create_app(*, start_scheduler=True):
     db.init_app(app)
     jwt.init_app(app)
     bcrypt.init_app(app)
-    CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_URL"]}}, supports_credentials=True)
+    frontend_origins = [origin.strip() for origin in app.config["FRONTEND_URL"].split(",") if origin.strip()]
+    CORS(app, resources={r"/api/*": {"origins": frontend_origins}}, supports_credentials=True)
 
     # Blueprints
     from routes.auth import auth_bp
